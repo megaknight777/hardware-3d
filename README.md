@@ -4,7 +4,7 @@
 
 A web page that shows how a processor is built and how it works with the rest of the computer. You can rotate, zoom and take the models apart in the browser, on desktop and on a phone. The page itself is in Russian.
 
-**Live version:** see the link in the About box at the top right.
+**[Open the live version](https://megaknight777.github.io/hardware-3d/)**
 
 ![The CPU separates into layers, then is installed in its socket](docs/preview.gif)
 
