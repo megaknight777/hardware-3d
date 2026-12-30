@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Процессор изнутри</title>
+<meta name="description" content="Интерактивная 3D-модель процессора: Intel и AMD, ядра, кэш и регистры, установка в сокет и путь данных от SSD до экрана.">
+<meta property="og:title" content="Процессор изнутри">
+<meta property="og:description" content="Интерактивная 3D-модель процессора: Intel и AMD, ядра, кэш и регистры, установка в сокет и путь данных от SSD до экрана.">
+<meta property="og:type" content="website">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#1d1f22);--panel:light-dark(#fff,#282b2f);--ink:light-dark(#111214,#f1f2f3);--mut:light-dark(#54585f,#aeb3ba);--line:light-dark(#c6c9ce,#43474d);--acc:#ff4f00;--stage:light-dark(#d9dbdf,#2d3035)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2{font-weight:500;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:clamp(26px,3.4vw,38px)}h3{font-size:18px;font-weight:600;margin:0}p{margin:0;max-width:68ch}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.band{padding:clamp(28px,4vw,60px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--panel);border-radius:12px;padding:4px}.seg button{padding:6px 14px;border-radius:9px;font-weight:500;flex:1 1 auto}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn{background:var(--panel);border-radius:9px;padding:6px 14px;font-weight:500}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:22px max(4vw,16px) 14px}header .in{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+.bar{display:flex;flex-wrap:wrap;gap:10px;padding:0 max(4vw,16px) 14px}.bar .in{width:100%;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+#modes{flex:1 1 480px;max-width:760px}#brand button{min-width:84px}#brand [aria-pressed=true]{background:var(--acc);color:#111}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px;border-block:1px solid var(--line)}
+#stage{position:relative;background:var(--stage);height:clamp(440px,72vh,720px);overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}#stage canvas:active{cursor:grabbing}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#lines line{stroke:var(--ink);stroke-opacity:.45}#lines line.on{stroke:var(--acc);stroke-opacity:1;stroke-width:2}
+#labs button{position:absolute;left:0;top:0;min-height:26px;padding:2px 9px;font-size:13px;line-height:1.25;font-weight:500;background:var(--panel);border-radius:6px;max-width:150px;text-align:left}#labs button.on{background:var(--acc);color:#111}
+.nar #labs .num{width:26px;padding:0;text-align:center;border-radius:13px}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}#zoom button{width:44px}
+#hint{position:absolute;left:12px;bottom:12px;font-size:13px;background:var(--panel);border-radius:6px;padding:3px 9px;pointer-events:none;max-width:calc(100% - 130px)}
+#msg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--mut)}
+#side{background:var(--panel);padding:16px;height:clamp(440px,72vh,720px);overflow-y:auto}
+#views{background:var(--bg);margin-bottom:14px}#views button{font-size:15px;padding:6px 10px}
+#intro{margin-bottom:10px}#flowctl{display:flex;gap:6px;margin-bottom:10px}#flowctl button{background:var(--bg);flex:1}#flowctl[hidden]{display:none}
+#list{list-style:none;margin:0;padding:0}#list li{border-top:1px solid var(--line)}#list button{display:flex;gap:10px;width:100%;text-align:left;align-items:center;font-weight:500;padding:6px 0}#list i{font-style:normal;font-size:13px;flex:none;width:26px;height:26px;border-radius:13px;display:grid;place-content:center;background:var(--bg)}#list .on i{background:var(--acc);color:#111}#list p{padding:0 0 14px 36px;font-size:15px}
+#spec{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:18px max(4vw,16px)}#spec b{display:block;font-size:24px;font-weight:500;line-height:1.2}#spec span{font-size:14px;color:var(--mut)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}#stage{height:clamp(360px,58vh,560px)}#side{height:auto}#spec{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<header><div class="in"><h1>Процессор изнутри</h1><p style="max-width:52ch;color:var(--mut)">Процессор выполняет команды программ, а раздаёт ему работу Windows. Выберите режим, вращайте модель и нажимайте на детали.</p></div></header>
+<div class="bar"><div class="in"><div class="seg" id="modes" aria-label="Режим"><button data-m="cpu">Процессор отдельно</button><button data-m="mb">В материнской плате</button><button data-m="flow">Работа в реальном времени</button></div><div class="seg" id="brand" aria-label="Производитель"><button data-b="intel">Intel</button><button data-b="amd">AMD</button></div></div></div>
+<div class="main"><div id="stage"><div id="msg">Загружаю 3D-модель…</div><svg id="lines" aria-hidden="true"></svg><div id="labs"></div><div id="hint"></div><div id="zoom"><button class="btn" id="zo" aria-label="Отдалить">−</button><button class="btn" id="zi" aria-label="Приблизить">+</button></div></div>
+<div id="side"><div class="seg" id="views"></div><p id="intro"></p><div id="flowctl" hidden><button class="btn" id="prev">Назад</button><button class="btn" id="play">Пауза</button><button class="btn" id="next">Дальше</button></div><ul id="list"></ul></div></div>
+<div id="spec"></div>
+
+<style>
+#sched{background:#111214;color:#f1f2f3}#sched .g{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:start}#sched p{margin-top:14px;color:#c9ccd1}
+#tasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#tasks button{display:flex;align-items:center;gap:8px;border-radius:9px;padding:6px 12px;background:#2a2d31;color:#f1f2f3;opacity:.55}#tasks [aria-pressed=true]{opacity:1}#tasks s{width:14px;height:14px;border-radius:4px}
+#cores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.core{background:#25282c;border-radius:9px;padding:8px}.core span{font-size:13px;color:#c9ccd1}.core div{height:22px;border-radius:5px;margin-top:5px;background:#383c42;font-size:13px;line-height:22px;padding:0 6px;color:#111;overflow:hidden;white-space:nowrap}.core.e div{height:16px;font-size:0}
+#q{margin-top:14px;min-height:26px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}#q u{width:14px;height:14px;border-radius:4px}#load{font-size:20px;font-weight:500;margin-bottom:12px}
+@media(max-width:800px){#sched .g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="sched"><div class="in g"><div><h2>Распределяет Windows, а выполняет процессор</h2><p>Процессор часто считают распределителем задач. На деле это работа планировщика операционной системы: он много раз в секунду решает, какая задача займёт какой поток. Процессор честно исполняет то, что ему дали.</p><p>Включите рендер видео: когда рабочих мест не хватает, задачи встают в очередь и сменяют друг друга. Так и появляются «тормоза».</p><div id="tasks"></div></div><div><div id="load"></div><div id="cores"></div><div id="q"></div></div></div></section>
+
+<style>
+#cmd .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}#cmd .c{background:var(--panel);border-radius:12px;padding:16px}#prog{list-style:none;margin:10px 0 0;padding:0}#prog li{padding:9px 10px;border-radius:7px}#prog li.on{background:var(--acc);color:#111}#cmd .r{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;margin-top:6px;background:var(--bg);border-radius:7px}#cmd .r.on{background:var(--acc);color:#111}#cmd .r b{font-size:20px;font-weight:500}#cmdt{margin:18px 0;min-height:3em;font-size:18px}
+@media(max-width:760px){#cmd .g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="cmd"><div class="in"><h2>Как процессор складывает 5 + 3</h2><p style="margin-top:12px">Любая игра или программа состоит из миллиардов таких мелких команд. Ядро берёт команду, расшифровывает её, выполняет и записывает результат.</p>
+<div class="g"><div class="c"><h3>Программа</h3><ol id="prog"></ol></div><div class="c"><h3>Регистры ядра</h3><div id="regs"></div></div><div class="c"><h3>Оперативная память</h3><div id="mem"></div></div></div><p id="cmdt" aria-live="polite"></p><button class="btn" id="cnext" style="background:var(--ink);color:var(--bg)">Выполнить команду</button> <button class="btn" id="creset">Сначала</button></div></section>
+
+<style>
+#time{background:var(--acc);color:#111}#time dl{margin:26px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 18px}#time dt{font-weight:600}#time dd{margin:0}#time dd b{display:block;font-size:clamp(24px,3vw,34px);font-weight:500;line-height:1.15}#time dd span{font-size:14px}
+@media(max-width:760px){#time dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band" id="time"><div class="in"><h2>Зачем нужны и кэш, и ОЗУ, и SSD</h2><p style="margin-top:12px">Чем ближе память к ядру, тем она быстрее и меньше. Представьте, что один такт процессора длится целую секунду. Тогда ждать данные пришлось бы столько (примерно):</p><dl id="lat"></dl></div></section>
+
+<style>
+#who .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 28px;margin-top:28px}#who .g div{border-top:2px solid var(--ink);padding-top:12px}#who .g p{margin-top:6px}#who .fix{border-color:var(--acc)!important}#who mark{background:var(--acc);color:#111;border-radius:5px;padding:1px 7px;font-size:14px}
+@media(max-width:860px){#who .g{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){#who .g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="who"><div class="in"><h2>Кто за что отвечает в компьютере</h2><div class="g" id="roles"></div><p style="margin-top:32px;color:var(--mut);font-size:14px">Модели упрощены: порядок блоков близок к настоящему, но размеры и число контактов условные. За основу взяты Intel Core i9-14900K и AMD Ryzen 7 9700X.</p></div></section>
+
+<script src="lib/three-0.158.0.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let brand='intel',mode='cpu',view='layers',sel=null,step=0,playing=!still,stepT=0;
+const S={intel:[['24','ядра: 8 быстрых P и 16 экономичных E'],['32','потока'],['6,0 ГГц','максимальная частота'],['36 МБ','кэш L3'],['LGA1700','сокет'],['UHD 770','встроенная графика']],
+amd:[['8','одинаковых ядер'],['16','потоков'],['5,5 ГГц','максимальная частота'],['32 МБ','кэш L3'],['AM5','сокет'],['Radeon','встроенная графика']]};
+const I=(a,b)=>brand=='intel'?a:b;
+/* ---------- тексты ---------- */
+const MODES={cpu:['layers','top','bottom','die','core'],mb:['m0','m1','m2','m3'],flow:['flow']};
+const V={
+top:{n:'Сверху',r:3.3,th:.6,ph:.85,g:'chip',t:'Так процессор выглядит в руках. Металлическая крышка закрывает кристаллы.',p:[
+['lid','Крышка',()=>'Металлическая теплораспределительная крышка. Защищает кристалл и передаёт тепло кулеру. Термопасту наносят на неё.'],
+['sub','Подложка',()=>'Плата-основа с тончайшими дорожками. Соединяет крошечный кристалл с крупными контактами снизу.'],
+['key','Метка угла',()=>'Золотой треугольник. Он должен совпасть с меткой на сокете, иначе процессор стоит неправильно.']]},
+bottom:{n:'Снизу',r:3.3,th:.6,ph:2.35,g:'chip',t:'Снизу находятся плоские контакты. Через них идут питание и данные. Ножки находятся не здесь, а в сокете платы.',p:[
+['pads','Контакты',()=>I('1700 площадок (LGA1700). На модели их меньше.','1718 площадок (AM5). На модели их меньше. У старого AM4 ножки были на самом процессоре.')],
+['sub','Подложка',()=>'Несёт контакты с одной стороны и кристалл с другой.']]},
+layers:{n:'По слоям',r:4.3,th:.65,ph:1.08,g:'chip',e:1,t:'Процессор разобран на слои. Вся работа идёт в маленьком кристалле в середине.',p:[
+['lid','Крышка',()=>'Металл, который отводит тепло от кристалла к кулеру.'],
+['die',()=>I('Кристалл','Кристалл с ядрами'),()=>I('Один цельный кремниевый кристалл: в нём и ядра, и кэш, и графика. Откройте вкладку «Кристалл», чтобы его рассмотреть.','Отдельный кристалл (CCD), в котором 8 ядер и кэш L3. У Ryzen 9 таких кристаллов два.')],
+['iod','Кристалл ввода-вывода',()=>'У AMD это второй кристалл. В нём контроллер памяти, линии PCIe и встроенная графика.'],
+['sub','Подложка',()=>'Соединяет кристалл с контактами.'],
+['pads','Контакты для сокета',()=>'Этой стороной процессор ложится на пружинные ножки сокета.']]},
+die:{n:'Кристалл',r:6,th:.35,ph:.72,g:'die',t:'Вид на сам кремний. Парные столбики над ядрами обозначают потоки. Это не детали, а рабочие места, которые видит Windows.',p:[
+['pcore',()=>I('P-ядра','Ядра'),()=>I('8 быстрых ядер для игр и тяжёлых задач. Каждое сам себе вычислитель.','8 одинаковых полноценных ядер. Каждое сам себе вычислитель.')],
+['ecore','E-ядра',()=>'16 маленьких экономичных ядер, собранных по 4. Берут на себя фоновую работу.'],
+['thr','Потоки',()=>I('У P-ядра 2 потока, у E-ядра один: 8×2 + 16 = 32. Второй поток занимает блоки ядра, пока первый ждёт данные.','У каждого ядра 2 потока: 8×2 = 16. Второй поток занимает блоки ядра, пока первый ждёт данные.')],
+['l2','Кэш L2',()=>I('Личная память ядра: по 2 МБ у P-ядра и по 4 МБ на четвёрку E-ядер.','Личная память ядра: по 1 МБ у каждого.')],
+['l3','Кэш L3',()=>I('Общие 36 МБ для всех ядер. Последняя остановка перед медленной ОЗУ.','Общие 32 МБ для всех ядер. В моделях X3D его втрое больше: 96 МБ.')],
+['gpu','Встроенная графика',()=>I('Выводит картинку без видеокарты. В моделях с буквой F она отключена.','Небольшой видеоблок в кристалле ввода-вывода. Хватает для рабочего стола и видео.')],
+['mc','Контроллер памяти и PCIe',()=>'Двери процессора наружу: к ОЗУ, видеокарте и SSD.'],
+['fab','Связь кристаллов',()=>'Шина Infinity Fabric. По ней ядра общаются с кристаллом ввода-вывода.']]},
+core:{n:'Внутри ядра',r:6.1,th:-.5,ph:.75,g:'core',t:'Одно быстрое ядро в увеличении. Здесь есть и регистры, и собственный кэш.',p:[
+['l1i','Кэш L1 команд',()=>'32 КБ. Хранит ближайшие команды программы.'],
+['dec','Декодер',()=>'Расшифровывает команды: что сделать и с какими числами.'],
+['sch','Очередь ядра',()=>'Внутренний диспетчер. Решает, какие команды уже можно выполнить, и запускает их одновременно, порой не по порядку.'],
+['reg1','Регистры потока 1',()=>'Самая быстрая и маленькая память. Здесь лежат числа, с которыми ядро работает прямо сейчас.'],
+['reg2','Регистры потока 2',()=>'У второго потока свой набор регистров. Поэтому одно ядро может вести две задачи, не путая их числа.'],
+['alu','АЛУ',()=>'Арифметико-логические устройства. Складывают, сравнивают, проверяют условия с целыми числами.'],
+['fpu','Блок дробных чисел',()=>'FPU и векторные блоки. Считают дробные числа и сразу целые группы: физику, видео, звук.'],
+['l1d','Кэш L1 данных',()=>'48 КБ. Нужные числа, доступные за 4–5 тактов.'],
+['l2','Кэш L2',()=>I('2 МБ. Больше, чем L1, но медленнее.','1 МБ. Больше, чем L1, но медленнее.')]]}
+};
+const MB=[['sock','Сокет',()=>I('LGA1700: разъём с пружинными ножками. Подходят только Core 12, 13 и 14 поколений.','AM5: разъём с пружинными ножками. Подходят Ryzen 7000, 8000 и 9000.')],
+['cpu','Процессор',()=>'Ложится в сокет под своим весом, давить нельзя. Золотой треугольник совмещают с меткой.'],
+['frame','Рамка и рычаг',()=>'Равномерно прижимают процессор к ножкам. Рычаг идёт туго, это нормально.'],
+['cool','Кулер',()=>'Забирает тепло через медные трубки в рёбра, вентилятор его выдувает.'],
+['vrm','Питание процессора (VRM)',()=>'Понижает 12 В от блока питания примерно до 1–1,4 В для ядер. Слабый VRM ограничит мощный процессор.'],
+['ram','Слоты ОЗУ',()=>'Стоят вплотную к сокету, чтобы данные шли быстрее. Две планки обычно ставят во 2-й и 4-й слоты от процессора.'],
+['ssd','M.2 SSD',()=>'Быстрый накопитель прямо на плате.'],
+['pcie','Слот видеокарты',()=>'PCIe x16. Основной слот соединён с процессором напрямую.'],
+['chs','Чипсет',()=>'Обслуживает USB, SATA и дополнительные слоты. Определяет возможности платы.'],
+['p24','Разъём 24 pin',()=>'Основное питание платы от блока питания.'],
+['p8','Разъём 8 pin',()=>'Отдельное питание процессора. Без него компьютер не запустится.']];
+const mp=ids=>MB.filter(a=>ids.includes(a[0]));
+V.m0={n:'Плата',r:12.5,th:.5,ph:.75,g:'mb',s:0,t:'Плата с пустым сокетом. Рамка открыта, процессор ещё не вставлен.',p:mp(['sock','frame','vrm','ram','ssd','pcie','chs','p24','p8'])};
+V.m1={n:'Опускаем',r:6,th:.55,ph:.95,g:'mb',s:1,c:1,t:'Процессор держат за края и опускают ровно вниз, без усилия.',p:mp(['sock','cpu','frame','vrm','ram'])};
+V.m2={n:'Фиксируем',r:5,th:.55,ph:.72,g:'mb',s:2,c:1,t:'Рамка закрыта, рычаг опущен. Крышка процессора видна в окне рамки.',p:mp(['cpu','frame','vrm','ram'])};
+V.m3={n:'С кулером',r:12.5,th:.6,ph:1,g:'mb',s:3,t:'В собранном компьютере процессора не видно: он под кулером.',p:mp(['cool','vrm','ram','ssd','pcie','chs','p24','p8'])};
+V.flow={n:'',r:9.3,th:.35,ph:.72,g:'flow',t:'Вы дважды щёлкнули по игре. Вот что происходит дальше. Всё сильно замедлено, на деле шаги идут одновременно.',p:[['ssd','SSD'],['ram','ОЗУ'],['cpu','Процессор'],['gpu','Видеокарта'],['mon','Монитор'],['kb','Мышь'],['psu','Блок питания']]};
+const F=[['Щелчок мыши',['kb','cpu'],'Мышь посылает сигнал. Процессор прерывает текущее дело и передаёт щелчок Windows.'],
+['Запрос к накопителю',['cpu','ssd'],'Windows, работая на процессоре, просит SSD прочитать файлы игры.'],
+['Копия в ОЗУ',['ssd','ram'],'С SSD копируются только нужные файлы, а не весь диск. На SSD они тоже остаются. ОЗУ сама ничего не считает: это рабочий стол, где лежит всё открытое.'],
+['Из ОЗУ в кэш',['ram','cpu'],'Процессор забирает маленькие порции команд и чисел: ОЗУ → L3 → L2 → L1 → регистры.'],
+['Вычисление',['cpu'],'Ядра считают: где враг, попала ли пуля, что делать дальше. Каждое ядро выполняет миллиарды команд в секунду.'],
+['Результат обратно',['cpu','ram'],'Новые координаты и счёт записываются в кэш, а затем в ОЗУ. При выключении питания ОЗУ всё забывает.'],
+['Задание видеокарте',['cpu','gpu'],'Процессор говорит, что нарисовать. Видеокарта тысячами простых ядер рассчитывает цвет каждой точки.'],
+['Кадр на экране',['gpu','mon'],'Готовый кадр уходит на монитор. Шаги с 4 по 8 повторяются для каждого кадра, например 60 раз в секунду.']];
+
+/* ---------- 3D ---------- */
+const has=window.THREE,T=has?THREE:null,stage=$('stage');let R,sc,cam,cur,ok=false;const cache={},cs={th:.6,ph:1,d:20,tx:0,ty:0,tz:0},ct={...cs};let zoom=1;
+const mat=(c,m=0,r=.6)=>new T.MeshStandardMaterial({color:c,metalness:m,roughness:r});
+function add(G,geo,m,id,x,y,z,top){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;o.userData={id,c:m.color.clone()};G.add(o);if(id){const A=root(G).A;if(!A[id]){const a=new T.Object3D();a.position.set(0,top||0,0);o.add(a);A[id]=a}}return o}
+const root=g=>g.userData.root||g;
+const kid=(G,x=0,y=0,z=0)=>{const k=new T.Group();k.position.set(x,y,z);k.userData.root=root(G);G.add(k);return k};
+const box=(G,id,x,y,z,w,h,d,c,m,r)=>add(G,new T.BoxGeometry(w,h,d),mat(c,m,r),id,x,y,z,h/2);
+const cyl=(G,id,x,y,z,r,h,c,m,rr)=>add(G,new T.CylinderGeometry(r,r,h,28),mat(c,m,rr),id,x,y,z,h/2);
+function plate(G,id,x,y,z,w,d,h,c,m,r,rad=.12,cut){const s=new T.Shape(),a=w/2,b=d/2;s.moveTo(-a+rad,-b);s.lineTo(a-rad,-b);s.quadraticCurveTo(a,-b,a,-b+rad);s.lineTo(a,b-rad);s.quadraticCurveTo(a,b,a-rad,b);s.lineTo(-a+rad,b);s.quadraticCurveTo(-a,b,-a,b-rad);s.lineTo(-a,-b+rad);s.quadraticCurveTo(-a,-b,-a+rad,-b);
+ if(cut){const p=new T.Path(),[u,v]=cut;p.moveTo(-u/2,-v/2);p.lineTo(-u/2,v/2);p.lineTo(u/2,v/2);p.lineTo(u/2,-v/2);p.closePath();s.holes.push(p)}
+ const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,bevelSegments:2});g.rotateX(-Math.PI/2);return add(G,g,mat(c,m,r),id,x,y,z,h)}
+function dots(G,id,nx,nz,px,pz,y,w,h,c,hole){const a=[];for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=(i-(nx-1)/2)*px,z=(j-(nz-1)/2)*pz;if(!(hole&&Math.abs(x)<hole[0]&&Math.abs(z)<hole[1]))a.push([x,z])}
+ const m=mat(c,.9,.3),o=new T.InstancedMesh(new T.BoxGeometry(w,h,w),m,a.length),M=new T.Matrix4();a.forEach((p,i)=>o.setMatrixAt(i,M.makeTranslation(p[0],y,p[1])));o.userData={id,c:m.color.clone()};o.frustumCulled=false;G.add(o);const A=root(G).A;if(!A[id]){const k=new T.Object3D();k.position.set(nx*px*.38,y,nz*pz*.4);G.add(k);A[id]=k}}
+function text(G,s,x,y,z,w,h,col,fs=90,rot=0){const c=document.createElement('canvas');c.width=512;c.height=Math.round(512*h/w);const q=c.getContext('2d');q.fillStyle=col;q.font=`500 ${fs}px Geist,Arial,sans-serif`;q.textAlign='center';q.textBaseline='middle';s.split('\n').forEach((l,i,a)=>q.fillText(l,256,c.height/2+(i-(a.length-1)/2)*fs*1.15));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));o.rotation.set(-Math.PI/2,0,rot);o.position.set(x,y,z);G.add(o)}
+const grp=()=>{const g=new T.Group();g.A={};return g};
+function chip(G,b){const intel=b=='intel',w=intel?4.5:4,d=intel?3.75:4,P=kid(G),D=kid(G),L=kid(G),C=kid(G);
+ plate(P,'sub',0,0,0,w,d,.13,intel?'#2f6b4a':'#1f4a3c',.1,.6,.06);const tri=new T.Shape();tri.moveTo(0,0);tri.lineTo(.3,0);tri.lineTo(0,.3);const tg=new T.ShapeGeometry(tri);tg.rotateX(-Math.PI/2);add(P,tg,mat('#f2c14e',.7,.35),'key',-w/2+.06,.175,d/2-.06);
+ const sa=new T.Object3D();sa.position.set(w*.44,.15,d*.3);P.add(sa);root(G).A.sub=sa;dots(C,'pads',intel?30:28,intel?25:28,intel?.142:.136,intel?.142:.136,-.045,.09,.03,'#e3b455',intel?[.75,.5]:[.45,.45]);
+ if(intel){box(D,'die',0,.21,0,2.38,.09,1.08,'#5b7f9e',.75,.22);text(D,'кремний',0,.262,0,1.4,.5,'#dfe9f2',90);for(let i=0;i<9;i++)box(C,'',(i%3-1)*.4,-.06,(Math.floor(i/3)-1)*.26,.2,.07,.11,'#9b8a70')}
+ else{box(D,'die',0,.21,-.62,1,.09,.75,'#5b7f9e',.75,.22);box(D,'iod',0,.21,.5,1.35,.09,.92,'#8a7aa3',.7,.28)}
+ const lid=(id,x,z,ww,dd)=>plate(L,id,x,.16,z,ww,dd,.1,'#c4c8cd',.95,.33,.1);
+ if(intel){lid('lid',0,0,4.15,2.9);lid('lid',0,0,3.1,3.45);plate(L,'lid',0,.28,0,3.1,2.85,.16,'#d4d7db',.95,.28,.14);text(L,'LGA1700',0,.472,0,2.3,.8,'#565b62',104)}
+ else{for(const s of[-1,1]){for(const k of[-1,1]){lid('lid',s*1.22,k*1.45,.62,.8);lid('lid',s*1.45,k*.62,.8,.5)}for(let i=0;i<5;i++)for(const k of[-1,1])box(P,'',-.5+i*.25,.2,k*1.72,.12,.08,.2,'#b39b78')}plate(L,'lid',0,.2,0,3.1,3.1,.24,'#d4d7db',.95,.28,.3);text(L,'AM5',0,.472,0,1.9,.8,'#565b62',150)}
+ return{P,D,L,C}}
+const B={
+chip(b){const G=grp(),c=chip(G,b);G.tick=(k,v)=>{const e=v.e||0,m=(o,y)=>o.position.y+=(y-o.position.y)*k;m(c.L,e*1.75);m(c.D,e*.7);m(c.P,e*-.1);m(c.C,e*-1.05)};return G},
+die(b){const G=grp(),c={core:'#4f86ad',l2:'#e0a63c',l3:'#c9584a',gpu:'#7c63a8',mc:'#4f9a86',e:'#86aac2'};const H=.22;
+ const core=(x,z,w,d,s)=>{box(G,'pcore',x,.2+H/2,z,w,H,d*.68,c.core,.35,.4);box(G,'l2',x,.17+H/2,z-s*d*.5,w,H*.75,d*.24,c.l2,.3,.45);for(const k of[-1,1])cyl(G,'thr',x+k*w*.2,.95,z,.07,.8,'#ff4f00',0,.5)};
+ if(b=='intel'){plate(G,'',0,0,0,10.4,4.7,.15,'#39434d',.6,.35,.08);box(G,'mc',-4.55,.3,0,.9,H,4.3,c.mc,.3,.45);text(G,'I/O',-4.55,.42,0,.8,.5,'#fff',190);
+  for(let i=0;i<4;i++){core(-3.4+i*1.2,-1.32,1.08,1.5,-1);core(-3.4+i*1.2,1.32,1.08,1.5,1);box(G,'l3',-3.4+i*1.2,.28,0,1.12,H*.8,.62,c.l3,.3,.45)}
+  for(let i=0;i<2;i++)for(const s of[-1,1]){const x=1.45+i*1.25;box(G,'l3',x,.28,0,1.15,H*.8,.62,c.l3,.3,.45);box(G,'l2',x,.28,s*.56,1.1,H*.75,.3,c.l2,.3,.45);for(let j=0;j<4;j++){const ex=x-.28+(j%2)*.56,ez=s*(1.03+Math.floor(j/2)*.62);box(G,'ecore',ex,.3,ez,.5,H,.56,c.e,.35,.4);cyl(G,'thr',ex,.7,ez,.05,.55,'#ff4f00',0,.5)}}
+  box(G,'gpu',4.2,.3,0,1.65,H,4.3,c.gpu,.3,.45);text(G,'GPU',4.2,.42,0,1.5,.6,'#fff',170)}
+ else{plate(G,'',0,-.2,0,10.6,5.4,.12,'#1f4a3c',.1,.6,.08);plate(G,'',-2.55,0,0,4.9,4.7,.15,'#39434d',.6,.35,.06);plate(G,'',3.05,0,0,3.7,4.7,.15,'#39434d',.6,.35,.06);
+  for(let i=0;i<4;i++){core(-4.3+i*1.17,-1.4,1.05,1.6,-1);core(-4.3+i*1.17,1.4,1.05,1.6,1)}box(G,'l3',-2.55,.28,0,4.55,H*.8,.72,c.l3,.3,.45);text(G,'L3',-2.55,.38,0,1.2,.6,'#fff',230);
+  box(G,'fab',.55,.02,0,1.5,.08,1.2,'#f2c14e',.8,.3);box(G,'gpu',2.5,.3,-1.05,2.1,H,1.9,c.gpu,.3,.45);text(G,'GPU',2.5,.42,-1.05,1.5,.6,'#fff',170);box(G,'mc',3.05,.3,1.2,3.3,H,1.8,c.mc,.3,.45);text(G,'ОЗУ, PCIe',3.05,.42,1.2,2.4,.7,'#fff',110);box(G,'',4.25,.27,-1.05,.95,.16,1.9,'#5f6b76',.4,.5)}
+ return G},
+core(){const G=grp();plate(G,'',0,0,0,9.4,7,.15,'#39434d',.6,.35,.1);const q=(id,x,z,w,d,c,t,f=80,h=.35)=>{box(G,id,x,.17+h/2,z,w,h,d,c,.3,.45);text(G,t,x,.19+h,z,Math.min(w,3),Math.min(w,3)*.42,'#fff',f)};
+ q('l1i',-3.2,-2.55,2.4,1.4,'#e0a63c','L1\nкоманды',96);q('dec',-.3,-2.55,3,1.4,'#4f9a86','Декодер',100);q('sch',3,-2.55,3,1.4,'#4f86ad','Очередь',100);
+ q('reg1',-3.2,-.55,2.4,1,'#ff4f00','Регистры 1',88,.6);q('reg2',-3.2,.75,2.4,1,'#d63d00','Регистры 2',88,.6);
+ for(let i=0;i<4;i++)q('alu',-1.35+i*.85,.1,.72,2.3,'#7c63a8','АЛУ',200,.5);q('fpu',3.1,.1,2.8,2.3,'#9b5688','FPU',150,.5);
+ q('l1d',-2.7,2.5,3.4,1.4,'#e0a63c','L1 данные',90);q('l2',1.85,2.5,5.3,1.4,'#c08522','L2',150);return G},
+mb(b){const G=grp(),W=17,DZ=17;plate(G,'',0,-.35,0,W,DZ,.2,'#2f353d',.2,.65,.2);
+ const sx=-1.6,sz=-2.6,S=kid(G,sx,0,sz),it=b=='intel',w=it?4.5:4,d=it?3.75:4;
+ plate(S,'sock',0,-.1,0,w+.7,d+.7,.18,'#c9c3b4',0,.8,.1,[w,d]);box(S,'',0,-.06,0,w,.08,d,'#6d6a62',0,.8);dots(S,'sock',it?28:26,it?23:26,.148,.148,.03,.05,.12,'#f0c35c',it?[.75,.5]:[.45,.45]);
+ const cp=kid(S,0,6,0);chip(cp,b);root(G).A.cpu=cp;cp.traverse(o=>{if(o.isMesh&&o.userData.c)o.userData.id='cpu'});for(const i of['sub','key','die','iod','lid','pads'])delete G.A[i];
+ const hz=-(d/2+.55),fr=kid(S,0,.28,hz);plate(fr,'frame',0,.05,-hz,w+.9,d+.8,.07,'#aeb3b8',.95,.35,.15,[3.35,3.1]);const lv=kid(S,w/2+.75,.2,hz);const rod=cyl(lv,'frame',0,.05,2.3,.06,4.6,'#c4c8cd',.95,.3);rod.rotation.x=Math.PI/2;cyl(lv,'frame',.18,.05,4.55,.1,.4,'#c4c8cd',.95,.3).rotation.z=Math.PI/2;
+ box(G,'vrm',sx-4.3,.5,sz,1.3,1.2,6,'#7d848c',.8,.4);for(let i=0;i<7;i++)box(G,'vrm',sx-4.3,1.2,sz-2.5+i*.83,1.3,.22,.35,'#9aa0a7',.8,.4);box(G,'vrm',sx,.45,sz-4.6,6,1.1,1.1,'#7d848c',.8,.4);for(let i=0;i<7;i++)box(G,'',sx-3.05,.1,sz-2.3+i*.75,.55,.45,.55,'#4a4f56',.3,.6);
+ for(let i=0;i<4;i++){const x=3.6+i*.85;box(G,'ram',x,.1,-2.4,.45,.45,11,'#191b1e',0,.6);if(i%2){box(G,'ram',x,1.5,-2.4,.16,2.5,10.4,'#2f6b4a',.1,.6);for(let j=0;j<8;j++)box(G,'ram',x+.13,1.7,-6.7+j*1.23,.12,1.3,.85,'#17181a',.1,.5)}}
+ box(G,'pcie',-1.6,.15,4.6,9.6,.5,.65,'#17181a',0,.6);box(G,'pcie',-1.6,.42,4.6,9.2,.03,.14,'#d9a441',.8,.3);box(G,'',-3.4,.15,7.3,5,.4,.55,'#17181a',0,.6);
+ box(G,'ssd',-.6,.12,3.1,7.6,.12,1.6,'#24563f',.1,.6);for(const x of[-2.7,-.8])box(G,'ssd',x,.26,3.1,1.5,.18,1.2,'#17181a',.1,.5);box(G,'ssd',1.2,.26,3.1,1,.16,1,'#767c84',.7,.3);
+ plate(G,'chs',5.4,-.1,5.5,3.1,3.1,.5,'#8b9199',.85,.35,.2);
+ box(G,'p24',7.9,.4,-2.2,.7,1,4.6,'#e3e4e6',0,.6);box(G,'p8',-6.9,.4,-7.7,2.2,1,.8,'#e3e4e6',0,.6);cyl(G,'',2.2,.05,6.8,.9,.25,'#c9ccd0',.95,.25);
+ box(G,'',-7.8,1,-4.6,1.7,2.2,3,'#b9bec4',.85,.4);box(G,'',-7.8,.8,-.9,1.7,1.8,2.7,'#b9bec4',.85,.4);
+ const K=kid(G,sx,12,sz);plate(K,'',0,.56,0,3.4,3.4,.4,'#b87343',.95,.3,.1);for(const x of[-1.1,-.35,.35,1.1])for(const z of[-.6,.6])cyl(K,'',x,3.4,z,.13,5.4,'#c27c49',.95,.25);for(let i=0;i<20;i++)box(K,'cool',0,1.9+i*.22,0,5,.05,3,'#cfd3d7',.9,.3);
+ const fan=kid(K,0,4,2);const fs=plate(fan,'cool',0,0,0,5,5,.9,'#22252a',.1,.6,.3,[4.4,4.4]);fs.rotation.x=Math.PI/2;const bl=kid(fan,0,0,.45);cyl(bl,'cool',0,0,0,.8,.5,'#3a3f46',.1,.5).rotation.x=Math.PI/2;for(let i=0;i<7;i++){const p=kid(bl);p.rotation.z=i*Math.PI*2/7;const f=box(p,'cool',0,1.4,0,1,1.45,.07,'#4a5058',.1,.5);f.rotation.y=.6}
+ G.A.cool=(()=>{const a=new T.Object3D();a.position.y=6.4;K.add(a);return a})();
+ let fa=-1.9,cy=6,ky=12;G.tick=(k,v,dt)=>{const s=v.s,cl=(a,t,g=k)=>a+(t-a)*g;cy=cl(cy,s==0?6:s==1?2.1:0.08);const down=cy<.3;fa=cl(fa,s>=2&&down?0:-1.9);ky=cl(ky,s==3&&fa>-.1?0:12);cp.position.y=cy;cp.visible=s>0||cy<5.5;fr.rotation.x=fa;lv.rotation.x=fa*.75;K.position.y=ky;K.visible=ky<11.5;if(!still)bl.rotation.z-=dt*6};G.focus=[sx,0,sz];G.snap=()=>{};return G},
+flow(b){const G=grp();plate(G,'',0,-.35,0,15.4,13,.2,'#3a4048',.2,.7,.4);const N={ssd:[-5.3,-3.6],ram:[-5.3,3],cpu:[0,0],gpu:[5.2,-3.4],mon:[5.2,3.4],kb:[0,4.9],psu:[0,-5]};
+ let k=kid(G,N.ssd[0],0,N.ssd[1]);box(k,'ssd',0,.12,0,3.6,.14,1.3,'#24563f',.1,.6);for(const x of[-1,.1])box(k,'ssd',x,.3,0,.9,.22,1,'#17181a',.1,.5);box(k,'ssd',1.15,.28,0,.7,.2,.8,'#8b9199',.7,.3);
+ k=kid(G,...[N.ram[0],0,N.ram[1]]);for(const z of[-.6,.6]){box(k,'ram',0,.75,z,4,1.5,.14,'#2f6b4a',.1,.6);for(let i=0;i<6;i++)box(k,'ram',-1.6+i*.64,.85,z+.13,.48,.8,.12,'#17181a',.1,.5)}
+ k=kid(G);plate(k,'cpu',0,0,0,4.4,4,.14,b=='intel'?'#2f6b4a':'#1f4a3c',.1,.6,.1);const cores=[];for(let i=0;i<4;i++)for(const s of[-1,1])cores.push(box(k,'cpu',-1.5+i,.4,s*1.15,.85,.4,1.15,'#4f86ad',.35,.4));const l3=box(k,'cpu',0,.35,0,3.85,.3,.7,'#c9584a',.3,.45);text(k,'кэш',0,.51,0,1.6,.6,'#fff',190);
+ k=kid(G,N.gpu[0],0,N.gpu[1]);box(k,'gpu',0,.6,0,4.6,.9,2.1,'#3b4048',.4,.45);const fans=[];for(const x of[-1.15,1.15]){cyl(k,'gpu',x,1.07,0,.92,.05,'#1b1d20',.1,.6);const f=kid(k,x,1.12,0);cyl(f,'gpu',0,.03,0,.25,.1,'#7d848c',.4,.4);for(let i=0;i<7;i++){const p=kid(f);p.rotation.y=i*Math.PI*2/7;box(p,'gpu',0,0,.55,.26,.04,.6,'#8d949c',.3,.5)}fans.push(f)}
+ k=kid(G,N.mon[0],0,N.mon[1]);box(k,'mon',0,.05,0,1.6,.1,1.1,'#8b9199',.8,.3);box(k,'mon',0,.6,-.2,.25,1.1,.15,'#8b9199',.8,.3);box(k,'mon',0,2,0,4.2,2.5,.18,'#17181a',.1,.5);const scr=box(k,'mon',0,2,.1,3.95,2.25,.03,'#50565e',0,.5);G.A.mon=(()=>{const a=new T.Object3D();a.position.set(0,3.2,0);k.add(a);return a})();const shapes=kid(k,0,2,.13);box(shapes,'',0,-.75,0,3.9,.7,.02,'#c98a3e',0,.7);const hero=box(shapes,'',-1,-.1,.03,.4,.65,.03,'#ff4f00',0,.6);box(shapes,'',1.1,0,.02,.7,.9,.02,'#7c63a8',0,.6);cyl(shapes,'',.2,.65,.01,.25,.02,'#fff3d6',0,.6).rotation.x=Math.PI/2;
+ k=kid(G,N.kb[0],0,N.kb[1]);const ms=add(k,new T.SphereGeometry(.7,28,18),mat('#d9dce0',.1,.5),'kb',0,.1,0,.6);ms.scale.set(.75,.75,1.2);box(k,'kb',0,.6,-.45,.12,.16,.3,'#ff4f00',0,.5);
+ k=kid(G,N.psu[0],0,N.psu[1]);box(k,'psu',0,.75,0,3.2,1.5,1.9,'#4b515a',.5,.45);cyl(k,'psu',0,1.52,0,.75,.05,'#1b1d20',.1,.5);
+ const path=(a,b)=>{const p=N[a],q=N[b],h=2.6;return new T.CatmullRomCurve3([new T.Vector3(p[0],.7,p[1]),new T.Vector3((p[0]*2+q[0])/3,h,(p[1]*2+q[1])/3),new T.Vector3((p[0]+q[0]*2)/3,h,(p[1]+q[1]*2)/3),new T.Vector3(q[0],.7,q[1])])};
+ const tubes=F.map(f=>{if(f[1].length<2)return null;const c=path(...f[1]),m=new T.Mesh(new T.TubeGeometry(c,40,.045,8),new T.MeshBasicMaterial({color:'#ff4f00',transparent:true,opacity:.6}));G.add(m);return{c,m}});
+ const pk=[...Array(9)].map(()=>{const m=new T.Mesh(new T.BoxGeometry(.34,.34,.34),new T.MeshStandardMaterial({color:'#ff4f00',emissive:'#ff4f00',emissiveIntensity:.55}));m.castShadow=true;G.add(m);return m});let t=0;
+ G.tick=(kk,v,dt)=>{if(playing)t+=dt;tubes.forEach((o,i)=>o&&(o.m.visible=i==step));const o=tubes[step],n=step==2?9:step==0||step==1?2:5;pk.forEach((m,i)=>{m.visible=!!o&&i<n;if(m.visible){m.position.copy(o.c.getPoint((t*.38+i/n)%1));m.rotation.y=t*2}});
+  cores.forEach((c,i)=>{const on=step==4&&Math.sin(t*9+i*2.1)>-.1;c.material.emissive.set(on?'#ff4f00':'#000');c.position.y=on?.5:.4});l3.material.emissive.set(step==3||step==5?'#ff4f00':'#000');l3.material.emissiveIntensity=.5;fans.forEach(f=>{if(playing)f.rotation.y+=dt*(step==6?14:4)});shapes.visible=step==7;if(step==7)hero.position.x=-1+Math.sin(t*2)*.6};return G}
+};
+function init(){R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.8;R.domElement.setAttribute('role','img');R.domElement.setAttribute('aria-label','Вращаемая 3D-модель, все детали описаны в списке рядом');stage.prepend(R.domElement);sc=new T.Scene();cam=new T.PerspectiveCamera(32,1,.1,300);
+ const e=new T.Scene();e.background=new T.Color('#5d6167');[[0,9,0,12,.2,5,7],[-9,3,3,.2,5,9,3],[8,4,-5,.2,6,6,4]].forEach(a=>{const m=new T.Mesh(new T.BoxGeometry(a[3],a[4],a[5]),new T.MeshBasicMaterial());m.material.color.setScalar(a[6]);m.position.set(a[0],a[1],a[2]);e.add(m)});const pm=new T.PMREMGenerator(R);sc.environment=pm.fromScene(e,.04).texture;
+ const s=new T.DirectionalLight('#fff',1.5);s.position.set(-9,18,9);s.castShadow=true;s.shadow.mapSize.set(2048,2048);Object.assign(s.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:60});s.shadow.bias=-.0006;s.shadow.normalBias=.03;sc.add(s);ok=true;$('msg').remove()}
+/* ---------- вид ---------- */
+let labs=[];const nm=p=>typeof p[1]=='function'?p[1]():p[1];
+const ph=()=>V[view].p.filter(p=>!cur||cur.A[p[0]]);
+function show(){const v=V[view];document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==mode));document.querySelectorAll('#brand button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b==brand));
+ $('views').hidden=mode=='flow';$('views').style.display=mode=='flow'?'none':'';$('views').innerHTML=MODES[mode].map(k=>`<button data-v="${k}" aria-pressed="${k==view}">${V[k].n}</button>`).join('');$('intro').textContent=v.t;$('flowctl').hidden=mode!='flow';
+ $('hint').textContent=mode=='flow'?'Кубики показывают движение данных':'Тяните, чтобы вращать';$('spec').innerHTML=S[brand].map(a=>`<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+ if(ok){const key=v.g+brand;if(!cache[key])cache[key]=B[v.g](brand);if(cur!=cache[key]){if(cur)sc.remove(cur);cur=cache[key];sc.add(cur)}const f=v.c?cur.focus:[0,0,0];Object.assign(ct,{th:v.th,ph:v.ph,tx:f[0],ty:v.s==3?2:v.s==1?.8:0,tz:f[2]});zoom=1;
+  $('labs').innerHTML='';$('lines').innerHTML='';labs=ph().map((p,i)=>{const b=document.createElement('button'),l=document.createElementNS('http://www.w3.org/2000/svg','line');b.tabIndex=-1;b.dataset.id=p[0];b._n=i+1;b._t=nm(p);$('labs').append(b);$('lines').append(l);return{id:p[0],b,l,side:0,v:new T.Vector3()}});narrow=null;if(still)for(let i=0;i<9;i++)cur.tick&&cur.tick(1,v,0)}
+ list();paint()}
+function list(){$('list').innerHTML=mode=='flow'?F.map((f,i)=>`<li class="${i==step?'on':''}"><button data-s="${i}" aria-expanded="${i==step}"><i>${i+1}</i>${f[0]}</button>${i==step?`<p>${f[2]}</p>`:''}</li>`).join(''):ph().map((p,i)=>`<li class="${p[0]==sel?'on':''}"><button data-id="${p[0]}" aria-expanded="${p[0]==sel}"><i>${i+1}</i>${nm(p)}</button>${p[0]==sel?`<p>${p[2]()}</p>`:''}</li>`).join('')}
+const act=id=>mode=='flow'?F[step][1].includes(id):id==sel;
+function paint(){if(!ok)return;const gr=new T.Color('#9a9da2');cur.traverse(o=>{if(!o.userData.c)return;const m=o.material,on=mode!='flow'&&sel&&o.userData.id==sel;m.color.copy(o.userData.c);if(mode=='flow')return;if(sel&&!on)m.color.lerp(gr,.62);m.emissive.set(on?'#ff4f00':'#000');m.emissiveIntensity=.38})}
+function pick(id){sel=sel==id?null:id;list();paint()}
+function goStep(i){step=(i+F.length)%F.length;stepT=0;list()}
+let narrow=null,W=0,Hh=0;
+function size(){W=stage.clientWidth;Hh=stage.clientHeight;if(!ok)return;R.setSize(W,Hh,false);cam.aspect=W/Hh;cam.updateProjectionMatrix()}
+function place(){const nar=W<620;if(nar!==narrow){narrow=nar;stage.classList.toggle('nar',nar);labs.forEach(l=>{const num=nar&&mode!='flow';l.b.classList.toggle('num',num);l.b.textContent=num?l.b._n:l.b._t;l.b.setAttribute('aria-label',l.b._t);l.w=l.b.offsetWidth;l.h=l.b.offsetHeight})}
+ const cols=[[],[]];for(const l of labs){cur.A[l.id].getWorldPosition(l.v).project(cam);l.x=(l.v.x+1)*W/2;l.y=(1-l.v.y)*Hh/2;l.b.classList.toggle('on',act(l.id));l.l.classList.toggle('on',act(l.id));if(nar){l.l.style.display='none';l.b.style.transform=`translate(${Math.max(2,Math.min(W-l.w-2,l.x-l.w/2))}px,${Math.max(2,Math.min(Hh-28,l.y-13))}px)`;continue}if(!l.side||Math.abs(l.x-W/2)>30)l.side=l.x<W/2?-1:1;cols[l.side<0?0:1].push(l)}
+ if(nar)return;if(cols[0].length-cols[1].length>2||cols[1].length-cols[0].length>2){const a=cols[0].length>cols[1].length?0:1;cols[a].sort((p,q)=>Math.abs(p.x-W/2)-Math.abs(q.x-W/2));while(cols[a].length-cols[1-a].length>1)cols[1-a].push(cols[a].shift())}
+ cols.forEach((c,s)=>{c.sort((a,b)=>a.y-b.y);let y=14;c.forEach(l=>{l.ly=Math.max(y,l.y-l.h/2);y=l.ly+l.h+8});let m=Hh-64;for(let i=c.length-1;i>=0;i--){c[i].ly=Math.min(c[i].ly,m-c[i].h);m=c[i].ly-8}c.forEach(l=>{const x=s?W-l.w-14:14;l.b.style.transform=`translate(${x}px,${l.ly}px)`;l.l.style.display='';for(const[k,v]of[['x1',s?x:x+l.w],['y1',l.ly+l.h/2],['x2',l.x],['y2',l.y]])l.l.setAttribute(k,v)})})}
+let last=0,vis=true;
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(vis)draw(dt)}
+function draw(dt){if(mode=='flow'&&playing){stepT+=dt;if(stepT>6.5)goStep(step+1)}const v=V[view],k=still?1:1-Math.exp(-dt*5);cur.tick&&cur.tick(k,v,dt);const asp=W/Hh,use=W<620?1:Math.max(.66,(W-250)/W),fit=v.r/Math.sin(16*Math.PI/180)/Math.min(1,asp*use)*.92;ct.d=fit*zoom;for(const a in cs)cs[a]+=(ct[a]-cs[a])*k;const q=Math.sin(cs.ph);cam.position.set(cs.tx+cs.d*q*Math.sin(cs.th),cs.ty+cs.d*Math.cos(cs.ph),cs.tz+cs.d*q*Math.cos(cs.th));cam.lookAt(cs.tx,cs.ty,cs.tz);cam.updateMatrixWorld();R.render(sc,cam);place()}
+function drag(c){const P=new Map();let mv=0,pd=0;c.addEventListener('pointerdown',e=>{P.set(e.pointerId,[e.clientX,e.clientY]);c.setPointerCapture(e.pointerId);mv=0;pd=0});
+ c.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];P.set(e.pointerId,[e.clientX,e.clientY]);mv+=Math.abs(dx)+Math.abs(dy);if(P.size==2){const[a,b]=[...P.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zm(pd/d);pd=d;return}ct.th-=dx*.008;ct.ph=Math.max(.08,Math.min(view[0]=='m'||mode=='flow'?1.45:3,ct.ph-dy*.008))});
+ c.addEventListener('pointerup',e=>{P.delete(e.pointerId);if(mv<6&&mode!='flow'){const r=c.getBoundingClientRect(),rc=new T.Raycaster();rc.setFromCamera(new T.Vector2((e.clientX-r.left)/W*2-1,1-(e.clientY-r.top)/Hh*2),cam);const h=rc.intersectObject(cur,true).find(h=>h.object.userData.id);if(h&&V[view].p.some(p=>p[0]==h.object.userData.id))pick(h.object.userData.id)}});c.addEventListener('pointercancel',e=>P.delete(e.pointerId));
+ c.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zm(Math.exp(e.deltaY*.01))}},{passive:false})}
+const zm=f=>zoom=Math.max(.35,Math.min(1.6,zoom*f));
+$('zi').onclick=()=>zm(.8);$('zo').onclick=()=>zm(1.25);
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(m){mode=m;view=MODES[m][0];sel=null;show()}};
+$('brand').onclick=e=>{const b=e.target.dataset.b;if(b){brand=b;show();if(cur&&sel&&!cur.A[sel]){sel=null;list();paint()}sched()}};
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v){view=v;sel=null;show()}};
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s)goStep(+b.dataset.s);else pick(b.dataset.id);const q=$('list').querySelector('.on button');if(q)q.focus({preventScroll:true})};
+$('labs').onclick=e=>{const i=e.target.dataset.id;if(i&&mode!='flow')pick(i)};
+const pl=()=>$('play').textContent=playing?'Пауза':'Пуск';$('play').onclick=()=>{playing=!playing;pl()};$('prev').onclick=()=>goStep(step-1);$('next').onclick=()=>goStep(step+1);pl();
+/* ---------- планировщик ---------- */
+const TK=[['Игра',8,'#ff7a3d',1],['Браузер',4,'#7fb2d6',1],['Музыка',1,'#f2c14e',1],['Windows',3,'#c3c8ce',1],['Рендер',24,'#b99ae0',0]];let rot=0;
+function sched(){const w=[];TK.forEach((t,i)=>{if(t[3])for(let j=0;j<t[1];j++)w.push(i)});const cap=brand=='intel'?32:16,n=w.length,run=[...Array(cap)].map((_,i)=>n>cap?w[(i*7+rot)%n]:i>=n?-1:i<8?w[(i+rot)%Math.min(8,n)]:w[8+(i-8+rot)%(n-8)]);
+ const cnt=TK.map(()=>0);run.forEach(i=>i>=0&&cnt[i]++);const pr=brand=='intel'?[...Array(24)].map((_,i)=>i<8?[i,24+i]:[i]):[...Array(8)].map((_,i)=>[i,8+i]);
+ $('cores').innerHTML=pr.map((s,i)=>`<div class="core ${s.length<2?'e':''}"><span>${brand=='intel'?(i<8?'P-ядро '+(i+1):'E-ядро '+(i-7)):'Ядро '+(i+1)}</span>${s.map(k=>`<div style="${run[k]>=0?'background:'+TK[run[k]][2]:''}">${run[k]>=0?TK[run[k]][0]:''}</div>`).join('')}</div>`).join('');
+ $('load').textContent=`Занято ${Math.min(n,cap)} из ${cap} потоков`;const left=TK.map((t,i)=>(t[3]?t[1]:0)-cnt[i]);$('q').innerHTML=n>cap?'<span style="margin-right:6px">В очереди:</span>'+left.map((c,i)=>`<u style="background:${TK[i][2]}"></u>`.repeat(Math.max(0,c))).join(''):'Очереди нет, все задачи выполняются сразу'}
+function tasks(){$('tasks').innerHTML=TK.map((t,i)=>`<button data-i="${i}" aria-pressed="${!!t[3]}"><s style="background:${t[2]}"></s>${t[0]}</button>`).join('')}
+$('tasks').onclick=e=>{const b=e.target.closest('button');if(b){const i=+b.dataset.i;TK[i][3]=TK[i][3]?0:1;b.setAttribute('aria-pressed',!!TK[i][3]);sched()}};tasks();sched();if(!still)setInterval(()=>{if(!document.hidden){rot++;sched()}},900);
+/* ---------- 5+3 ---------- */
+const CM=[['Взять число А из памяти','Число 5 скопировано из ОЗУ в регистр 1. По пути оно осталось и в кэше: если понадобится снова, ждать почти не придётся.'],['Взять число Б из памяти','Число 3 скопировано в регистр 2.'],['Сложить','АЛУ сложило содержимое регистров: 5 + 3 = 8. Само сложение занимает один такт.'],['Записать ответ в память','Число 8 ушло в ОЗУ. Команда завершена, ядро берёт следующую.']];let ci=0;
+function cmd(){$('prog').innerHTML=CM.map((c,i)=>`<li class="${i==ci-1?'on':''}">${i+1}. ${c[0]}</li>`).join('');const r=(n,v,on)=>`<div class="r ${on?'on':''}"><span>${n}</span><b>${v}</b></div>`;$('regs').innerHTML=r('Регистр 1',ci>0?5:'пусто',ci==1)+r('Регистр 2',ci>1?3:'пусто',ci==2)+r('Регистр 3',ci>2?8:'пусто',ci==3);$('mem').innerHTML=r('А',5)+r('Б',3)+r('Ответ',ci>3?8:'пусто',ci==4);$('cmdt').textContent=ci?CM[ci-1][1]:'Числа лежат в ОЗУ. Складывать прямо там процессор не может: сначала их надо принести в регистры.';$('cnext').disabled=ci>3;$('cnext').style.opacity=ci>3?.4:1}
+$('cnext').onclick=()=>{if(ci<4)ci++;cmd()};$('creset').onclick=()=>{ci=0;cmd()};cmd();
+$('lat').innerHTML=[['Регистр','1 секунда','сотни байт'],['Кэш L1','5 секунд','десятки КБ на ядро'],['Кэш L2','15 секунд','1–2 МБ на ядро'],['Кэш L3','1 минута','десятки МБ на всех'],['ОЗУ','6–7 минут','8–64 ГБ'],['SSD','3 дня','от 500 ГБ'],['HDD','больше года','от 1 ТБ']].map(a=>`<div><dt>${a[0]}</dt><dd><b>${a[1]}</b><span>${a[2]}</span></dd></div>`).join('');
+$('roles').innerHTML=[['Процессор','Выполняет команды программ и Windows. Командует остальными деталями.'],['Оперативная память','Держит открытые программы и их данные под рукой. Сама ничего не считает и очищается при выключении.'],['SSD и HDD','Хранят файлы и без питания. SSD быстрее, HDD дешевле за терабайт.'],['Блок питания','Преобразует ток: <mark>переменный ток 220 В → постоянный 12, 5 и 3,3 В</mark>. Компьютеру нужен именно постоянный.',1],['Материнская плата','Соединяет всех между собой. Разводит не только питание, но и данные, а процессору дополнительно понижает напряжение.',1],['Кулер','Отводит тепло. Если не справляется, процессор сам снижает частоту, чтобы не перегреться.'],['Видеокарта','Рисует изображение, ускоряет монтаж и нейросети. Простую картинку может выводить и встроенная графика.',1],['Сетевая карта и Wi-Fi','Связывают компьютер с интернетом. Обычно уже встроены в плату.'],['BIOS и Windows','BIOS проверяет детали и запускает компьютер. Windows распределяет время процессора и память между программами.']].map(a=>`<div class="${a[2]?'fix':''}"><h3>${a[0]}</h3><p>${a[1]}</p></div>`).join('');
+try{if(!has)throw 0;init()}catch(e){$('msg')&&($('msg').textContent='3D не запустилось: браузер не дал доступ к WebGL или библиотека не загрузилась. Описания деталей и схемы ниже работают.')}
+show();if(ok){size();const ro=new ResizeObserver(size);ro.observe(stage);const io=new IntersectionObserver(e=>vis=e[e.length-1].isIntersecting);io.observe(stage);drag(R.domElement);Object.assign(cs,ct);cs.d=60;requestAnimationFrame(frame)}
+}
+</script></body></html>
